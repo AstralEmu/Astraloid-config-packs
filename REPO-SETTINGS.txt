@@ -1,0 +1,20 @@
+Repository: AstralEmu/Astraloid-config-packs
+
+Description:
+Config packs for Thor Assistant (Astraloid ROM): one <android package id>.zip release asset per app.
+
+Topics:
+astraloid
+android
+rom
+config-packs
+thor-assistant
+lineageos
+
+Commands, run by the owner from this directory (the agent that prepared it did not run them):
+
+gh repo create AstralEmu/Astraloid-config-packs --public --description "Config packs for Thor Assistant (Astraloid ROM): one <android package id>.zip release asset per app." --source . --push
+gh repo edit AstralEmu/Astraloid-config-packs --add-topic astraloid --add-topic android --add-topic rom --add-topic config-packs --add-topic thor-assistant --add-topic lineageos
+
+The first push to main starts the release workflow. With no pack in packs/ it publishes nothing.
+Actions must be enabled for the repository; the workflow needs no secret (it uses the job token).
