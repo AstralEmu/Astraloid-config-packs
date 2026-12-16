@@ -1,9 +1,0 @@
-{
-  "format": 1,
-  "pack": "com.aurora.store",
-  "version": "0.0.0-example",
-  "app": "com.aurora.store",
-  "files": [
-    { "source": "files/example-note.txt", "dest": "Documents/astraloid-example-pack.txt" }
-  ]
-}

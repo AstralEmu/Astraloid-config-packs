@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "pack": "dev.imranr.obtainium",
+  "version": "0.0.0-example",
+  "app": "dev.imranr.obtainium",
+  "files": [
+    {
+      "source": "files/org.example.app.json",
+      "dest": "Android/data/dev.imranr.obtainium/files/app_data/org.example.app.json"
+    }
+  ]
+}

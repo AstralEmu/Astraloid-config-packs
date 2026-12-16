@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
-# Push to main or a v* tag: validate every pack, zip each packs/<package id>/ into
-# <package id>.zip (pack.json at the zip root) and publish the zips as assets of one
-# release. Tag: the pushed tag, else vYYYY.MM.DD (UTC); a second push the same day
-# updates that release and replaces its assets.
+# Push to main or a v* tag: run the tests, validate every pack, zip each
+# packs/<package id>/ into <package id>.zip (pack.json at the zip root), write
+# <package id>.zip.sha256, and publish both as assets of one release. Tag: the
+# pushed tag, else vYYYY.MM.DD-<run number> (UTC date and workflow run number).
+# Thor Assistant compares tags part by part, so each run is newer than the
+# previous one and an updated pack is offered again.
 name: release
 
 on:
@@ -27,10 +29,8 @@ jobs:
           persist-credentials: false
       - name: Tests of the validator and the builder
         run: bash tests/test.sh
-      - name: Validate the packs and the example
-        run: |
-          python3 -I scripts/validate.py packs
-          python3 -I scripts/validate.py examples
+      - name: Validate the packs
+        run: python3 -I scripts/validate.py packs
 
   release:
     needs: validate
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build the zips
+      - name: Build the zips and their checksums
         run: python3 -I scripts/build.py packs "$RUNNER_TEMP/dist"
       - name: Create or update the release
         env:
@@ -51,18 +51,18 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          zips=("$RUNNER_TEMP"/dist/*.zip)
-          if [ "${#zips[@]}" -eq 0 ]; then
+          assets=("$RUNNER_TEMP"/dist/*.zip "$RUNNER_TEMP"/dist/*.zip.sha256)
+          if [ "${#assets[@]}" -eq 0 ]; then
             echo "no pack in packs/: nothing to release"
             exit 0
           fi
           if [ "$REF_TYPE" = tag ]; then
             tag=$REF_NAME
           else
-            tag=v$(date -u +%Y.%m.%d)
+            tag="v$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
           fi
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --title "$tag" --notes "Config packs of $GITHUB_SHA."
           fi
-          gh release upload "$tag" "${zips[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber

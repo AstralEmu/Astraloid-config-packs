@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
 """Red/green tests of scripts/validate.py and scripts/build.py on throwaway packs."""
+import hashlib
 import json
 import os
 import subprocess
@@ -161,13 +162,19 @@ class Validate(Case):
         self.pack(pkg="com.bad.app", doc=manifest(pack="com.bad.app", app="com.bad.app", format=9))
         self.assertRefused("com.bad.app")
 
-    def test_repository_packs_and_examples_are_valid(self):
-        for name in ("packs", "examples"):
-            path = os.path.join(ROOT, name)
-            if os.path.isdir(path):
-                out = subprocess.run([sys.executable, "-I", VALIDATE, path],
-                                     capture_output=True, text=True)
-                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+    def test_repository_packs_are_valid(self):
+        out = subprocess.run([sys.executable, "-I", VALIDATE, os.path.join(ROOT, "packs")],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    def test_example_pack_is_marked_and_documented(self):
+        base = os.path.join(ROOT, "packs", "dev.imranr.obtainium")
+        with open(os.path.join(base, "pack.json"), encoding="utf-8") as f:
+            doc = json.load(f)
+        self.assertEqual(doc["version"], "0.0.0-example")
+        self.assertEqual(doc["app"], "dev.imranr.obtainium")
+        with open(os.path.join(base, "files", "org.example.app.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"id": "org.example.app"})
 
 
 class Build(Case):
@@ -192,11 +199,45 @@ class Build(Case):
                 digests.append(f.read())
         self.assertEqual(digests[0], digests[1])
 
+    def test_checksum_asset(self):
+        self.pack()
+        dist = os.path.join(self._tmp.name, "dist-sum")
+        out = subprocess.run([sys.executable, "-I", BUILD, self.root, dist],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        target = os.path.join(dist, PKG + ".zip")
+        with open(target, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        with open(target + ".sha256", encoding="utf-8") as f:
+            self.assertEqual(f.read(), "%s  %s.zip\n" % (digest, PKG))
+
     def test_build_refuses_invalid_pack(self):
         self.pack(doc=manifest(format=3))
         out = subprocess.run([sys.executable, "-I", BUILD, self.root, os.path.join(self._tmp.name, "d")],
                              capture_output=True, text=True)
         self.assertNotEqual(out.returncode, 0)
+
+
+class Workflows(unittest.TestCase):
+    def read(self, name):
+        with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_release_tag_is_unique_and_zips_are_checksummed(self):
+        text = self.read("release.yml")
+        self.assertIn("GITHUB_RUN_NUMBER", text)
+        self.assertIn("gh release create", text)
+        self.assertIn("gh release upload", text)
+        self.assertIn(".zip.sha256", text)
+
+    def test_write_permission_only_on_the_release_job(self):
+        self.assertEqual(self.read("release.yml").count("contents: write"), 1)
+        self.assertNotIn("contents: write", self.read("validate.yml"))
+
+    def test_validate_runs_on_pull_request(self):
+        text = self.read("validate.yml")
+        self.assertIn("pull_request:", text)
+        self.assertIn("bash tests/test.sh", text)
 
 
 if __name__ == "__main__":

@@ -6,8 +6,11 @@ Usage: build.py <packs-dir> <out-dir>
 
 Every pack is validated first (scripts/validate.py); an invalid pack stops the
 build before any zip is written. The zips are reproducible: fixed timestamps,
-fixed entry order and permissions, so an unchanged pack keeps its SHA-256.
+fixed entry order and permissions, so an unchanged pack keeps its SHA-256. Each
+zip gets a <package id>.zip.sha256 asset beside it, the fallback digest the app
+accepts when the GitHub API publishes none.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -40,6 +43,10 @@ def build_pack(root, out, directory):
         for source in sources:
             with open(os.path.join(base, source), "rb") as f:
                 add(zf, source, f.read())
+    with open(target, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    with open(target + ".sha256", "w", encoding="utf-8", newline="\n") as f:
+        f.write("%s  %s\n" % (digest, os.path.basename(target)))
     return target
 
 
