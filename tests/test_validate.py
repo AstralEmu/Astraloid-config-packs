@@ -152,6 +152,22 @@ class Validate(Case):
         self.pack(files={"files/a.txt": b"a" * (4 * 1024 * 1024 + 1)})
         self.assertRefused("larger than")
 
+    def test_nested_source_accepted(self):
+        # PackManifest only requires a source to sit under files/: a
+        # subdirectory is a valid source path and PackArchive reads it as is.
+        self.pack(doc=manifest(files=[{"source": "files/config/app.json",
+                                       "dest": "Documents/config/app.json"}]),
+                  files={"files/config/app.json": b'{"a": 1}\n'})
+        out = self.run_validate()
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    def test_empty_directory_ignored(self):
+        # A directory holds no source: the app reads zip entries, not the tree.
+        base = self.pack()
+        os.makedirs(os.path.join(base, "files", "empty"))
+        out = self.run_validate()
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
     def test_symlink_refused(self):
         base = self.pack()
         os.symlink("/etc/hostname", os.path.join(base, "files", "link.txt"))
@@ -210,6 +226,18 @@ class Build(Case):
             digest = hashlib.sha256(f.read()).hexdigest()
         with open(target + ".sha256", encoding="utf-8") as f:
             self.assertEqual(f.read(), "%s  %s.zip\n" % (digest, PKG))
+
+    def test_nested_source_zip(self):
+        self.pack(doc=manifest(files=[{"source": "files/config/app.json",
+                                       "dest": "Documents/config/app.json"}]),
+                  files={"files/config/app.json": b'{"a": 1}\n'})
+        dist = os.path.join(self._tmp.name, "dist-nested")
+        out = subprocess.run([sys.executable, "-I", BUILD, self.root, dist],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        with zipfile.ZipFile(os.path.join(dist, PKG + ".zip")) as z:
+            self.assertEqual(sorted(z.namelist()), ["files/config/app.json", "pack.json"])
+            self.assertFalse(z.getinfo("files/config/app.json").is_dir())
 
     def test_build_refuses_invalid_pack(self):
         self.pack(doc=manifest(format=3))

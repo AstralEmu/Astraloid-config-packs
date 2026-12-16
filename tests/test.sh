@@ -3,4 +3,5 @@
 # Runs the validator and builder tests. Used locally and by the validate workflow.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-exec python3 -I "$root/tests/test_validate.py" -v
+python3 -I "$root/tests/test_validate.py" -v
+bash "$root/tests/run.sh"
